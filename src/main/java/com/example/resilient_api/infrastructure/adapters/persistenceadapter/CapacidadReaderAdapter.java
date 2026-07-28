@@ -137,8 +137,7 @@ public class CapacidadReaderAdapter implements CapacidadReaderPort {
     }
 
     private String normalizeSortBy(String sortBy) {
-        if (SORT_BY_TECHNOLOGY_COUNT.equalsIgnoreCase(sortBy) || 
-            "technologyCount".equalsIgnoreCase(sortBy) || 
+        if (SORT_BY_TECHNOLOGY_COUNT.equalsIgnoreCase(sortBy) ||
             "tecnologias".equalsIgnoreCase(sortBy)) {
             return SORT_BY_TECHNOLOGY_COUNT;
         }
