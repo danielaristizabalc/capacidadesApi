@@ -2,6 +2,7 @@ package com.example.resilient_api.infrastructure.adapters.technologyvalidatorada
 
 import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.TechnicalException;
+import com.example.resilient_api.domain.model.TechnologyInfo;
 import com.example.resilient_api.domain.spi.TechnologyValidatorGateway;
 import com.example.resilient_api.infrastructure.adapters.technologyvalidatoradapter.dto.TechnologyValidationRequest;
 import com.example.resilient_api.infrastructure.adapters.technologyvalidatoradapter.dto.TechnologyValidationResponse;
@@ -26,7 +27,7 @@ public class TechnologyValidatorAdapter implements TechnologyValidatorGateway {
     }
 
     @Override
-    public Mono<List<Long>> validateTechnologies(List<Long> technologyIds) {
+    public Mono<List<TechnologyInfo>> validateTechnologies(List<Long> technologyIds) {
         log.info("Starting technology validation for ids: {}", technologyIds);
         return webClient.post()
                 .uri("/technology/validate")
@@ -35,9 +36,9 @@ public class TechnologyValidatorAdapter implements TechnologyValidatorGateway {
                 .onStatus(HttpStatusCode::is4xxClientError, this::buildErrorResponse)
                 .onStatus(HttpStatusCode::is5xxServerError, this::buildErrorResponse)
                 .bodyToFlux(TechnologyValidationResponse.class)
-                .map(TechnologyValidationResponse::id)
+                .map(response -> new TechnologyInfo(response.id(), response.name()))
                 .collectList()
-                .doOnNext(validatedIds -> log.info("Received validated technology ids: {}", validatedIds))
+                .doOnNext(validatedIds -> log.info("Received validated technologies: {}", validatedIds))
                 .doOnError(error -> log.error("Error validating technologies", error));
     }
 

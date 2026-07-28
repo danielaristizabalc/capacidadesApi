@@ -1,7 +1,9 @@
 package com.example.resilient_api.application.config;
 
-import com.example.resilient_api.domain.spi.CapacidadPersistencePort;
-import com.example.resilient_api.infrastructure.adapters.persistenceadapter.CapacidadPersistenceAdapter;
+import com.example.resilient_api.domain.spi.CapacidadReaderPort;
+import com.example.resilient_api.domain.spi.CapacidadWriterPort;
+import com.example.resilient_api.infrastructure.adapters.persistenceadapter.CapacidadReaderAdapter;
+import com.example.resilient_api.infrastructure.adapters.persistenceadapter.CapacidadWriterAdapter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,6 +13,10 @@ import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
 import io.r2dbc.spi.ConnectionFactory;
 
+/**
+ * Configuración de beans de persistencia para Capacidades.
+ * Separa los adaptadores de lectura y escritura siguiendo el principio CQRS.
+ */
 @Configuration
 @RequiredArgsConstructor
 public class CapacidadPersistenceConfig {
@@ -29,7 +35,12 @@ public class CapacidadPersistenceConfig {
     }
 
     @Bean
-    public CapacidadPersistencePort capacidadPersistencePort(TransactionalOperator transactionalOperator) {
-        return new CapacidadPersistenceAdapter(databaseClient, transactionalOperator);
+    public CapacidadWriterPort capacidadWriterPort(TransactionalOperator transactionalOperator) {
+        return new CapacidadWriterAdapter(databaseClient, transactionalOperator);
+    }
+
+    @Bean
+    public CapacidadReaderPort capacidadReaderPort() {
+        return new CapacidadReaderAdapter(databaseClient);
     }
 }

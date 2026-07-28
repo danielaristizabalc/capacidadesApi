@@ -1,11 +1,18 @@
 package com.example.resilient_api.infrastructure.entrypoints.handler;
 
-import com.example.resilient_api.domain.api.CapacidadServicePort;
+import com.example.resilient_api.domain.api.ListCapacidadesPort;
+import com.example.resilient_api.domain.api.RegisterCapacidadPort;
 import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.domain.exceptions.TechnicalException;
+import com.example.resilient_api.domain.model.CapacidadPageResult;
+import com.example.resilient_api.domain.model.CapacidadResumen;
+import com.example.resilient_api.domain.model.TechnologyInfo;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacidadDTO;
+import com.example.resilient_api.infrastructure.entrypoints.dto.CapacidadListadoDTO;
+import com.example.resilient_api.infrastructure.entrypoints.dto.CapacidadPageDTO;
 import com.example.resilient_api.infrastructure.entrypoints.mapper.CapacidadMapper;
+import com.example.resilient_api.infrastructure.adapters.technologyvalidatoradapter.dto.TechnologyValidationResponse;
 import com.example.resilient_api.infrastructure.entrypoints.util.APIResponse;
 import com.example.resilient_api.infrastructure.entrypoints.util.ErrorDTO;
 import lombok.RequiredArgsConstructor;
@@ -24,13 +31,14 @@ import java.util.List;
 @Slf4j
 public class CapacidadHandlerImpl {
 
-    private final CapacidadServicePort capacidadServicePort;
+    private final RegisterCapacidadPort registerCapacidadPort;
+    private final ListCapacidadesPort listCapacidadesPort;
     private final CapacidadMapper capacidadMapper;
 
     public Mono<ServerResponse> createCapacidad(ServerRequest request) {
         String identifier = request.path();
         return request.bodyToMono(CapacidadDTO.class)
-                .flatMap(capacidad -> capacidadServicePort.registerCapacidad(capacidadMapper.capacidadDTOToCapacidad(capacidad)))
+                .flatMap(capacidad -> registerCapacidadPort.registerCapacidad(capacidadMapper.capacidadDTOToCapacidad(capacidad)))
                 .flatMap(savedCapacidad -> ServerResponse
                         .status(HttpStatus.CREATED)
                         .bodyValue(capacidadMapper.capacidadToCapacidadDTO(savedCapacidad)))
@@ -61,6 +69,81 @@ public class CapacidadHandlerImpl {
                                 .code(TechnicalMessage.INTERNAL_ERROR.getCode())
                                 .message(TechnicalMessage.INTERNAL_ERROR.getMessage())
                                 .build())));
+    }
+
+    public Mono<ServerResponse> listCapacidades(ServerRequest request) {
+        String identifier = request.path();
+        long page = parseLongQueryParam(request, "page", 0L);
+        long size = parseLongQueryParam(request, "size", 10L);
+        String sortBy = request.queryParam("sortBy").orElse("nombre");
+        String sortDirection = request.queryParam("sortDirection").orElse("asc");
+
+        return listCapacidadesPort.listCapacidades(page, size, sortBy, sortDirection)
+                .map(this::toPageDto)
+                .flatMap(pageDto -> ServerResponse.ok().bodyValue(pageDto))
+                .doOnError(ex -> log.error("Error listing capacities", ex))
+                .onErrorResume(BusinessException.class, ex -> buildErrorResponse(
+                        HttpStatus.BAD_REQUEST,
+                        identifier,
+                        TechnicalMessage.INVALID_PARAMETERS,
+                        List.of(ErrorDTO.builder()
+                                .code(ex.getTechnicalMessage().getCode())
+                                .message(ex.getTechnicalMessage().getMessage())
+                                .param(ex.getTechnicalMessage().getParam())
+                                .build())))
+                .onErrorResume(TechnicalException.class, ex -> buildErrorResponse(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        identifier,
+                        TechnicalMessage.INTERNAL_ERROR,
+                        List.of(ErrorDTO.builder()
+                                .code(ex.getTechnicalMessage().getCode())
+                                .message(ex.getTechnicalMessage().getMessage())
+                                .param(ex.getTechnicalMessage().getParam())
+                                .build())))
+                .onErrorResume(ex -> buildErrorResponse(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        identifier,
+                        TechnicalMessage.INTERNAL_ERROR,
+                        List.of(ErrorDTO.builder()
+                                .code(TechnicalMessage.INTERNAL_ERROR.getCode())
+                                .message(TechnicalMessage.INTERNAL_ERROR.getMessage())
+                                .build())));
+    }
+
+    private CapacidadPageDTO toPageDto(CapacidadPageResult pageResult) {
+        return CapacidadPageDTO.builder()
+                .content(pageResult.content().stream()
+                        .map(this::toListadoDto)
+                        .toList())
+                .page(pageResult.page())
+                .size(pageResult.size())
+                .totalElements(pageResult.totalElements())
+                .totalPages(pageResult.totalPages())
+                .build();
+    }
+
+    private CapacidadListadoDTO toListadoDto(CapacidadResumen capacidadResumen) {
+        return CapacidadListadoDTO.builder()
+                .id(capacidadResumen.id())
+                .nombre(capacidadResumen.nombre())
+                .descripcion(capacidadResumen.descripcion())
+                .cantidadTecnologias(capacidadResumen.cantidadTecnologias())
+                .tecnologias(capacidadResumen.tecnologias().stream()
+                        .map(technologyInfo -> new TechnologyValidationResponse(technologyInfo.id(), technologyInfo.name()))
+                        .toList())
+                .build();
+    }
+
+    private long parseLongQueryParam(ServerRequest request, String paramName, long defaultValue) {
+        return request.queryParam(paramName)
+                .map(value -> {
+                    try {
+                        return Long.parseLong(value);
+                    } catch (NumberFormatException ex) {
+                        throw new BusinessException(TechnicalMessage.INVALID_PARAMETERS);
+                    }
+                })
+                .orElse(defaultValue);
     }
 
     private Mono<ServerResponse> buildErrorResponse(HttpStatus httpStatus, String identifier, TechnicalMessage error,

@@ -1,18 +1,33 @@
 package com.example.resilient_api.application.config;
 
-import com.example.resilient_api.domain.api.CapacidadServicePort;
-import com.example.resilient_api.domain.spi.CapacidadPersistencePort;
+import com.example.resilient_api.domain.api.ListCapacidadesPort;
+import com.example.resilient_api.domain.api.RegisterCapacidadPort;
+import com.example.resilient_api.domain.spi.CapacidadReaderPort;
+import com.example.resilient_api.domain.spi.CapacidadWriterPort;
 import com.example.resilient_api.domain.spi.TechnologyValidatorGateway;
-import com.example.resilient_api.domain.usecase.CapacidadUseCase;
+import com.example.resilient_api.domain.usecase.ListCapacidadesUseCase;
+import com.example.resilient_api.domain.usecase.RegisterCapacidadUseCase;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+/**
+ * Configuración de casos de uso para Capacidades.
+ * Registra los beans para registro y listado de capacidades.
+ */
 @Configuration
 public class CapacidadUseCaseConfig {
 
     @Bean
-    public CapacidadServicePort capacidadServicePort(TechnologyValidatorGateway technologyValidatorGateway,
-                                                     CapacidadPersistencePort capacidadPersistencePort) {
-        return new CapacidadUseCase(technologyValidatorGateway, capacidadPersistencePort);
+    public RegisterCapacidadPort registerCapacidadPort(
+            TechnologyValidatorGateway technologyValidatorGateway,
+            CapacidadWriterPort capacidadWriterPort) {
+        return new RegisterCapacidadUseCase(technologyValidatorGateway, capacidadWriterPort);
+    }
+
+    @Bean
+    public ListCapacidadesPort listCapacidadesPort(
+            CapacidadReaderPort capacidadReaderPort,
+            TechnologyValidatorGateway technologyValidatorGateway) {
+        return new ListCapacidadesUseCase(capacidadReaderPort, technologyValidatorGateway);
     }
 }
