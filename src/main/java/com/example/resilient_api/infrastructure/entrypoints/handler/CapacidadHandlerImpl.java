@@ -1,6 +1,7 @@
 package com.example.resilient_api.infrastructure.entrypoints.handler;
 
 import com.example.resilient_api.domain.api.ListCapacidadesPort;
+import com.example.resilient_api.domain.api.ListCapacidadesByIdsPort;
 import com.example.resilient_api.domain.api.RegisterCapacidadPort;
 import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
@@ -9,6 +10,7 @@ import com.example.resilient_api.domain.model.CapacidadPageResult;
 import com.example.resilient_api.domain.model.CapacidadResumen;
 import com.example.resilient_api.domain.model.TechnologyInfo;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacidadDTO;
+import com.example.resilient_api.infrastructure.entrypoints.dto.CapacidadIdsDTO;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacidadListadoDTO;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacidadPageDTO;
 import com.example.resilient_api.infrastructure.entrypoints.mapper.CapacidadMapper;
@@ -33,6 +35,7 @@ public class CapacidadHandlerImpl {
 
     private final RegisterCapacidadPort registerCapacidadPort;
     private final ListCapacidadesPort listCapacidadesPort;
+        private final ListCapacidadesByIdsPort listCapacidadesByIdsPort;
     private final CapacidadMapper capacidadMapper;
 
     public Mono<ServerResponse> createCapacidad(ServerRequest request) {
@@ -110,6 +113,42 @@ public class CapacidadHandlerImpl {
                                 .build())));
     }
 
+    public Mono<ServerResponse> listCapacidadesByIds(ServerRequest request) {
+        String identifier = request.path();
+
+        return request.bodyToMono(CapacidadIdsDTO.class)
+                .flatMap(body -> listCapacidadesByIdsPort.listCapacidadesByIds(body.getCapacidadIds()))
+                .map(this::toListadoDtoList)
+                .flatMap(capacidades -> ServerResponse.ok().bodyValue(capacidades))
+                .doOnError(ex -> log.error("Error listing capacities by ids", ex))
+                .onErrorResume(BusinessException.class, ex -> buildErrorResponse(
+                        HttpStatus.BAD_REQUEST,
+                        identifier,
+                        TechnicalMessage.INVALID_PARAMETERS,
+                        List.of(ErrorDTO.builder()
+                                .code(ex.getTechnicalMessage().getCode())
+                                .message(ex.getTechnicalMessage().getMessage())
+                                .param(ex.getTechnicalMessage().getParam())
+                                .build())))
+                .onErrorResume(TechnicalException.class, ex -> buildErrorResponse(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        identifier,
+                        TechnicalMessage.INTERNAL_ERROR,
+                        List.of(ErrorDTO.builder()
+                                .code(ex.getTechnicalMessage().getCode())
+                                .message(ex.getTechnicalMessage().getMessage())
+                                .param(ex.getTechnicalMessage().getParam())
+                                .build())))
+                .onErrorResume(ex -> buildErrorResponse(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        identifier,
+                        TechnicalMessage.INTERNAL_ERROR,
+                        List.of(ErrorDTO.builder()
+                                .code(TechnicalMessage.INTERNAL_ERROR.getCode())
+                                .message(TechnicalMessage.INTERNAL_ERROR.getMessage())
+                                .build())));
+    }
+
     private CapacidadPageDTO toPageDto(CapacidadPageResult pageResult) {
         return CapacidadPageDTO.builder()
                 .content(pageResult.content().stream()
@@ -132,6 +171,12 @@ public class CapacidadHandlerImpl {
                         .map(technologyInfo -> new TechnologyValidationResponse(technologyInfo.id(), technologyInfo.name()))
                         .toList())
                 .build();
+    }
+
+    private List<CapacidadListadoDTO> toListadoDtoList(List<CapacidadResumen> capacidades) {
+        return capacidades.stream()
+                .map(this::toListadoDto)
+                .toList();
     }
 
     private long parseLongQueryParam(ServerRequest request, String paramName, long defaultValue) {

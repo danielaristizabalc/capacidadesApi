@@ -1,7 +1,10 @@
 package com.example.resilient_api.domain.spi;
 
+import com.example.resilient_api.domain.model.Capacidad;
 import com.example.resilient_api.domain.model.CapacidadPageResult;
 import reactor.core.publisher.Mono;
+
+import java.util.List;
 
 /**
  * Puerto de lectura para consultas de Capacidades.
@@ -19,4 +22,12 @@ public interface CapacidadReaderPort {
      * @return Mono con el resultado paginado de capacidades
      */
     Mono<CapacidadPageResult> findPage(int page, int size, String sortBy, String sortDirection);
+
+    /**
+     * Obtiene las capacidades solicitadas conservando el orden recibido.
+     *
+     * @param capacidadIds identificadores de capacidades a consultar
+     * @return Mono con la lista de capacidades encontradas
+     */
+    Mono<List<Capacidad>> findByIds(List<Long> capacidadIds);
 }

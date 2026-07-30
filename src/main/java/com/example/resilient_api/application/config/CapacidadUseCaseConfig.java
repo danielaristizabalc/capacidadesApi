@@ -1,10 +1,12 @@
 package com.example.resilient_api.application.config;
 
 import com.example.resilient_api.domain.api.ListCapacidadesPort;
+import com.example.resilient_api.domain.api.ListCapacidadesByIdsPort;
 import com.example.resilient_api.domain.api.RegisterCapacidadPort;
 import com.example.resilient_api.domain.spi.CapacidadReaderPort;
 import com.example.resilient_api.domain.spi.CapacidadWriterPort;
 import com.example.resilient_api.domain.spi.TechnologyValidatorGateway;
+import com.example.resilient_api.domain.usecase.ListCapacidadesByIdsUseCase;
 import com.example.resilient_api.domain.usecase.ListCapacidadesUseCase;
 import com.example.resilient_api.domain.usecase.RegisterCapacidadUseCase;
 import org.springframework.context.annotation.Bean;
@@ -29,5 +31,12 @@ public class CapacidadUseCaseConfig {
             CapacidadReaderPort capacidadReaderPort,
             TechnologyValidatorGateway technologyValidatorGateway) {
         return new ListCapacidadesUseCase(capacidadReaderPort, technologyValidatorGateway);
+    }
+
+    @Bean
+    public ListCapacidadesByIdsPort listCapacidadesByIdsPort(
+            CapacidadReaderPort capacidadReaderPort,
+            TechnologyValidatorGateway technologyValidatorGateway) {
+        return new ListCapacidadesByIdsUseCase(capacidadReaderPort, technologyValidatorGateway);
     }
 }

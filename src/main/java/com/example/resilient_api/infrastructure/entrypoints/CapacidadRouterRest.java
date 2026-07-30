@@ -16,6 +16,7 @@ public class CapacidadRouterRest {
     @Bean
     public RouterFunction<ServerResponse> capacidadRouterFunction(CapacidadHandlerImpl capacidadHandler) {
         return route(POST("/ability"), capacidadHandler::createCapacidad)
-                .andRoute(GET("/ability"), capacidadHandler::listCapacidades);
+                .andRoute(GET("/ability"), capacidadHandler::listCapacidades)
+                .andRoute(POST("/ability/list-by-ids"), capacidadHandler::listCapacidadesByIds);
     }
 }

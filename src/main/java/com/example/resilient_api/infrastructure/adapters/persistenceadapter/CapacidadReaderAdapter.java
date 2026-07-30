@@ -12,6 +12,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 
@@ -40,6 +41,34 @@ public class CapacidadReaderAdapter implements CapacidadReaderPort {
                 .flatMap(tuple -> buildPageResult(tuple.getT1(), tuple.getT2(), page, size));
     }
 
+        @Override
+        public Mono<List<Capacidad>> findByIds(List<Long> capacidadIds) {
+                List<Long> normalizedIds = capacidadIds == null ? List.of() : capacidadIds.stream()
+                                .filter(Objects::nonNull)
+                                .distinct()
+                                .toList();
+
+                log.info("Buscando capacidades por ids: {}", normalizedIds);
+
+                if (normalizedIds.isEmpty()) {
+                        return Mono.just(List.of());
+                }
+
+                return fetchCapacidadesByIds(normalizedIds)
+                                .flatMap(capacidades -> {
+                                        if (capacidades.isEmpty()) {
+                                                return Mono.just(List.of());
+                                        }
+
+                                        List<Long> foundIds = capacidades.stream()
+                                                        .map(Capacidad::id)
+                                                        .toList();
+
+                                        return fetchTechnologyRelations(foundIds)
+                                                        .map(relations -> mapCapacidadesByIds(normalizedIds, capacidades, relations));
+                                });
+        }
+
     private Mono<Long> fetchTotalElements() {
         return databaseClient.sql("SELECT COUNT(*) AS total FROM capacidad")
                 .map((row, metadata) -> row.get("total", Long.class))
@@ -59,6 +88,27 @@ public class CapacidadReaderAdapter implements CapacidadReaderPort {
                 .all()
                 .collectList();
     }
+
+        private Mono<List<Capacidad>> fetchCapacidadesByIds(List<Long> capacidadIds) {
+                String inClause = capacidadIds.stream()
+                                .map(id -> ":id_" + id)
+                                .collect(Collectors.joining(", "));
+
+                String query = "SELECT id, nombre, descripcion FROM capacidad WHERE id IN (" + inClause + ")";
+
+                DatabaseClient.GenericExecuteSpec spec = databaseClient.sql(query);
+                for (Long capacidadId : capacidadIds) {
+                        spec = spec.bind("id_" + capacidadId, capacidadId);
+                }
+
+                return spec.map((row, metadata) -> new Capacidad(
+                                                row.get("id", Long.class),
+                                                row.get(NOMBRE_COLUMN, String.class),
+                                                row.get("descripcion", String.class),
+                                                List.of()))
+                                .all()
+                                .collectList();
+        }
 
     private Mono<CapacidadPageResult> buildPageResult(long totalElements, List<Capacidad> pageCapacidades, 
                                                        long page, long size) {
@@ -121,6 +171,23 @@ public class CapacidadReaderAdapter implements CapacidadReaderPort {
                                         .toList()))
                         .toList(),
                 page, size, totalElements, totalPages);
+    }
+
+    private List<Capacidad> mapCapacidadesByIds(List<Long> requestedIds,
+                                                List<Capacidad> capacidades,
+                                                Map<Long, List<Long>> relations) {
+        Map<Long, Capacidad> capacidadesById = capacidades.stream()
+                .collect(Collectors.toMap(Capacidad::id, capacidad -> capacidad));
+
+        return requestedIds.stream()
+                .map(capacidadId -> capacidadesById.get(capacidadId))
+                .filter(Objects::nonNull)
+                .map(capacidad -> new Capacidad(
+                        capacidad.id(),
+                        capacidad.nombre(),
+                        capacidad.descripcion(),
+                        relations.getOrDefault(capacidad.id(), List.of())))
+                .toList();
     }
 
     private String buildPageQuery(String sortBy, String sortDirection) {

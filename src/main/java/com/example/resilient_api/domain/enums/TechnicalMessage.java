@@ -21,6 +21,7 @@ public enum TechnicalMessage {
     CAPACITY_INVALID_TECHNOLOGIES("400", "Cada capacidad debe tener entre 3 y 20 tecnologías asociadas.", "tecnologias"),
     CAPACITY_DUPLICATED_TECHNOLOGIES("400", "Las tecnologías asociadas a una capacidad no se pueden repetir.", "tecnologias"),
     CAPACITY_TECHNOLOGY_IDS_REQUIRED("400", "Todas las tecnologías asociadas deben tener id para validación remota.", "tecnologias"),
+    CAPACITY_IDS_REQUIRED("400", "Se debe enviar al menos una capacidad para consultar.", "capacidadIds"),
     CAPACITY_TECHNOLOGIES_NOT_FOUND("400", "Algunas tecnologías no existen o no están habilitadas.", "tecnologias"),
     CAPACITY_TECHNOLOGY_ALREADY_ASSIGNED("400", "Una o más tecnologías ya están asociadas a otra capacidad.", "tecnologias");
 
