@@ -76,14 +76,16 @@ public class CapacidadHandlerImpl {
 
     public Mono<ServerResponse> listCapacidades(ServerRequest request) {
         String identifier = request.path();
-        long page = parseLongQueryParam(request, "page", 0L);
-        long size = parseLongQueryParam(request, "size", 10L);
-        String sortBy = request.queryParam("sortBy").orElse("nombre");
-        String sortDirection = request.queryParam("sortDirection").orElse("asc");
+        return Mono.defer(() -> {
+                    long page = parseLongQueryParam(request, "page", 0L);
+                    long size = parseLongQueryParam(request, "size", 10L);
+                    String sortBy = request.queryParam("sortBy").orElse("nombre");
+                    String sortDirection = request.queryParam("sortDirection").orElse("asc");
 
-        return listCapacidadesPort.listCapacidades(page, size, sortBy, sortDirection)
-                .map(this::toPageDto)
-                .flatMap(pageDto -> ServerResponse.ok().bodyValue(pageDto))
+                    return listCapacidadesPort.listCapacidades(page, size, sortBy, sortDirection)
+                            .map(this::toPageDto)
+                            .flatMap(pageDto -> ServerResponse.ok().bodyValue(pageDto));
+                })
                 .doOnError(ex -> log.error("Error listing capacities", ex))
                 .onErrorResume(BusinessException.class, ex -> buildErrorResponse(
                         HttpStatus.BAD_REQUEST,
