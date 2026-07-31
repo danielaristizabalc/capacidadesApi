@@ -5,6 +5,8 @@ import com.example.resilient_api.domain.model.CapacidadPageResult;
 import com.example.resilient_api.domain.model.CapacidadResumen;
 import com.example.resilient_api.domain.model.TechnologyInfo;
 import com.example.resilient_api.domain.spi.CapacidadReaderPort;
+import com.example.resilient_api.domain.enums.TechnicalMessage;
+import com.example.resilient_api.domain.exceptions.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -22,11 +24,19 @@ public class CapacidadReaderAdapter implements CapacidadReaderPort {
 
     private static final String NOMBRE_COLUMN = "nombre";
     private static final String SORT_BY_TECHNOLOGY_COUNT = "cantidadTecnologias";
+        private static final int MIN_PAGE_INDEX = 0;
+        private static final int MIN_PAGE_SIZE = 1;
+        private static final String DESC_SORT = "DESC";
+        private static final String ASC_SORT = "ASC";
 
     private final DatabaseClient databaseClient;
 
     @Override
     public Mono<CapacidadPageResult> findPage(int page, int size, String sortBy, String sortDirection) {
+                if (page < MIN_PAGE_INDEX || size < MIN_PAGE_SIZE) {
+                        return Mono.error(new BusinessException(TechnicalMessage.INVALID_PARAMETERS));
+                }
+
         log.info("Buscando capacidades - página: {}, tamaño: {}, sortBy: {}, sortDirection: {}", 
                 page, size, sortBy, sortDirection);
 
@@ -212,6 +222,6 @@ public class CapacidadReaderAdapter implements CapacidadReaderPort {
     }
 
     private String normalizeSortDirection(String sortDirection) {
-        return "desc".equalsIgnoreCase(sortDirection) ? "DESC" : "ASC";
+                return DESC_SORT.equalsIgnoreCase(sortDirection) ? DESC_SORT : ASC_SORT;
     }
 }
