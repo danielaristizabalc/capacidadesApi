@@ -58,6 +58,10 @@ public class ListCapacidadesByIdsUseCase implements ListCapacidadesByIdsPort {
                 .flatMap(validatedTechnologies -> {
                     Map<Long, TechnologyInfo> technologyById = buildTechnologyByIdMap(validatedTechnologies);
 
+                    if (technologyById.size() != technologyIds.size() || !technologyById.keySet().containsAll(technologyIds)) {
+                        return Mono.error(new BusinessException(TechnicalMessage.CAPACITY_TECHNOLOGIES_NOT_FOUND));
+                    }
+
                     List<CapacidadResumen> response = capacidades.stream()
                             .map(capacidad -> new CapacidadResumen(
                                     capacidad.id(),
