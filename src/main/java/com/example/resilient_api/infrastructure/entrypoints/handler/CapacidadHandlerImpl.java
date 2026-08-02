@@ -1,20 +1,19 @@
 package com.example.resilient_api.infrastructure.entrypoints.handler;
 
-import com.example.resilient_api.domain.api.ListCapacidadesPort;
 import com.example.resilient_api.domain.api.ListCapacidadesByIdsPort;
+import com.example.resilient_api.domain.api.ListCapacidadesPort;
 import com.example.resilient_api.domain.api.RegisterCapacidadPort;
 import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.domain.exceptions.TechnicalException;
 import com.example.resilient_api.domain.model.CapacidadPageResult;
 import com.example.resilient_api.domain.model.CapacidadResumen;
-import com.example.resilient_api.domain.model.TechnologyInfo;
+import com.example.resilient_api.infrastructure.adapters.technologyvalidatoradapter.dto.TechnologyValidationResponse;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacidadDTO;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacidadIdsDTO;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacidadListadoDTO;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacidadPageDTO;
 import com.example.resilient_api.infrastructure.entrypoints.mapper.CapacidadMapper;
-import com.example.resilient_api.infrastructure.adapters.technologyvalidatoradapter.dto.TechnologyValidationResponse;
 import com.example.resilient_api.infrastructure.entrypoints.util.APIResponse;
 import com.example.resilient_api.infrastructure.entrypoints.util.ErrorDTO;
 import lombok.RequiredArgsConstructor;
