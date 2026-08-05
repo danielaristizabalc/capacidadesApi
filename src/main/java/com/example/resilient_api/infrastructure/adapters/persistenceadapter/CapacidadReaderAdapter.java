@@ -1,12 +1,12 @@
 package com.example.resilient_api.infrastructure.adapters.persistenceadapter;
 
+import com.example.resilient_api.domain.enums.TechnicalMessage;
+import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.domain.model.Capacidad;
 import com.example.resilient_api.domain.model.CapacidadPageResult;
 import com.example.resilient_api.domain.model.CapacidadResumen;
 import com.example.resilient_api.domain.model.TechnologyInfo;
 import com.example.resilient_api.domain.spi.CapacidadReaderPort;
-import com.example.resilient_api.domain.enums.TechnicalMessage;
-import com.example.resilient_api.domain.exceptions.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -17,27 +17,31 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-
 @RequiredArgsConstructor
 @Slf4j
 public class CapacidadReaderAdapter implements CapacidadReaderPort {
 
     private static final String NOMBRE_COLUMN = "nombre";
     private static final String SORT_BY_TECHNOLOGY_COUNT = "cantidadTecnologias";
-        private static final int MIN_PAGE_INDEX = 0;
-        private static final int MIN_PAGE_SIZE = 1;
-        private static final String DESC_SORT = "DESC";
-        private static final String ASC_SORT = "ASC";
+    private static final int MIN_PAGE_INDEX = 0;
+    private static final int MIN_PAGE_SIZE = 1;
+    private static final String DESC_SORT = "DESC";
+    private static final String ASC_SORT = "ASC";
+    private static final String COLUMN_ID = "id";
+    private static final String COLUMN_TOTAL = "total";
+    private static final String COLUMN_DESCRIPCION = "descripcion";
+    private static final String COLUMN_CAPACIDAD_ID = "capacidad_id";
+    private static final String COLUMN_TECNOLOGIA_ID = "tecnologia_id";
 
     private final DatabaseClient databaseClient;
 
     @Override
     public Mono<CapacidadPageResult> findPage(int page, int size, String sortBy, String sortDirection) {
-                if (page < MIN_PAGE_INDEX || size < MIN_PAGE_SIZE) {
-                        return Mono.error(new BusinessException(TechnicalMessage.INVALID_PARAMETERS));
-                }
+        if (page < MIN_PAGE_INDEX || size < MIN_PAGE_SIZE) {
+            return Mono.error(new BusinessException(TechnicalMessage.INVALID_PARAMETERS));
+        }
 
-        log.info("Buscando capacidades - página: {}, tamaño: {}, sortBy: {}, sortDirection: {}", 
+        log.info("Buscando capacidades - página: {}, tamaño: {}, sortBy: {}, sortDirection: {}",
                 page, size, sortBy, sortDirection);
 
         String normalizedSortBy = normalizeSortBy(sortBy);
@@ -51,37 +55,110 @@ public class CapacidadReaderAdapter implements CapacidadReaderPort {
                 .flatMap(tuple -> buildPageResult(tuple.getT1(), tuple.getT2(), page, size));
     }
 
-        @Override
-        public Mono<List<Capacidad>> findByIds(List<Long> capacidadIds) {
-                List<Long> normalizedIds = capacidadIds == null ? List.of() : capacidadIds.stream()
-                                .filter(Objects::nonNull)
-                                .distinct()
-                                .toList();
+    @Override
+    public Mono<List<Capacidad>> findByIds(List<Long> capacidadIds) {
+        List<Long> normalizedIds = capacidadIds == null ? List.of() : capacidadIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
 
-                log.info("Buscando capacidades por ids: {}", normalizedIds);
+        log.info("Buscando capacidades por ids: {}", normalizedIds);
 
-                if (normalizedIds.isEmpty()) {
-                        return Mono.just(List.of());
-                }
-
-                return fetchCapacidadesByIds(normalizedIds)
-                                .flatMap(capacidades -> {
-                                        if (capacidades.isEmpty()) {
-                                                return Mono.just(List.of());
-                                        }
-
-                                        List<Long> foundIds = capacidades.stream()
-                                                        .map(Capacidad::id)
-                                                        .toList();
-
-                                        return fetchTechnologyRelations(foundIds)
-                                                        .map(relations -> mapCapacidadesByIds(normalizedIds, capacidades, relations));
-                                });
+        if (normalizedIds.isEmpty()) {
+            return Mono.just(List.of());
         }
+
+        return fetchCapacidadesByIds(normalizedIds)
+                .flatMap(capacidades -> {
+                    if (capacidades.isEmpty()) {
+                        return Mono.just(List.of());
+                    }
+
+                    List<Long> foundIds = capacidades.stream()
+                            .map(Capacidad::id)
+                            .toList();
+
+                    return fetchTechnologyRelations(foundIds)
+                            .map(relations -> mapCapacidadesByIds(normalizedIds, capacidades, relations));
+                });
+    }
+
+    @Override
+    public Mono<List<Long>> findOrphanTechnologyIdsByCapacidadIds(List<Long> capacidadIds) {
+        List<Long> normalizedIds = capacidadIds == null ? List.of() : capacidadIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        log.info("Buscando tecnologías huérfanas para capacidades: {}", normalizedIds);
+
+        if (normalizedIds.isEmpty()) {
+            return Mono.just(List.of());
+        }
+
+        String inClause = normalizedIds.stream()
+                .map(id -> ":id_" + id)
+                .collect(Collectors.joining(", "));
+
+        String query = "SELECT DISTINCT ct.tecnologia_id " +
+                "FROM capacidad_tecnologia ct " +
+                "WHERE ct.capacidad_id IN (" + inClause + ") " +
+                "AND ct.tecnologia_id NOT IN (" +
+                "    SELECT DISTINCT tecnologia_id " +
+                "    FROM capacidad_tecnologia " +
+                "    WHERE capacidad_id NOT IN (" + inClause + ")" +
+                ")";
+
+        DatabaseClient.GenericExecuteSpec spec = databaseClient.sql(query);
+        for (Long capacidadId : normalizedIds) {
+            spec = spec.bind("id_" + capacidadId, capacidadId);
+        }
+
+        return spec.map((row, metadata) -> row.get(COLUMN_TECNOLOGIA_ID, Long.class))
+                .all()
+                .collectList();
+    }
+
+    @Override
+    public Mono<List<Long>> findSharedTechnologyIdsByCapacidadIds(List<Long> capacidadIds) {
+        List<Long> normalizedIds = capacidadIds == null ? List.of() : capacidadIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        log.info("Buscando tecnologías compartidas para capacidades: {}", normalizedIds);
+
+        if (normalizedIds.isEmpty()) {
+            return Mono.just(List.of());
+        }
+
+        String inClause = normalizedIds.stream()
+                .map(id -> ":id_" + id)
+                .collect(Collectors.joining(", "));
+
+        String query = "SELECT DISTINCT ct.tecnologia_id " +
+                "FROM capacidad_tecnologia ct " +
+                "WHERE ct.capacidad_id IN (" + inClause + ") " +
+                "AND EXISTS (" +
+                "    SELECT 1 " +
+                "    FROM capacidad_tecnologia ct2 " +
+                "    WHERE ct2.tecnologia_id = ct.tecnologia_id " +
+                "    AND ct2.capacidad_id NOT IN (" + inClause + ")" +
+                ")";
+
+        DatabaseClient.GenericExecuteSpec spec = databaseClient.sql(query);
+        for (Long capacidadId : normalizedIds) {
+            spec = spec.bind("id_" + capacidadId, capacidadId);
+        }
+
+        return spec.map((row, metadata) -> row.get(COLUMN_TECNOLOGIA_ID, Long.class))
+                .all()
+                .collectList();
+    }
 
     private Mono<Long> fetchTotalElements() {
         return databaseClient.sql("SELECT COUNT(*) AS total FROM capacidad")
-                .map((row, metadata) -> row.get("total", Long.class))
+                .map((row, metadata) -> row.get(COLUMN_TOTAL, Long.class))
                 .one()
                 .defaultIfEmpty(0L);
     }
@@ -91,37 +168,37 @@ public class CapacidadReaderAdapter implements CapacidadReaderPort {
                 .bind("limit", size)
                 .bind("offset", offset)
                 .map((row, metadata) -> new Capacidad(
-                        row.get("id", Long.class),
+                        row.get(COLUMN_ID, Long.class),
                         row.get(NOMBRE_COLUMN, String.class),
-                        row.get("descripcion", String.class),
+                        row.get(COLUMN_DESCRIPCION, String.class),
                         List.of()))
                 .all()
                 .collectList();
     }
 
-        private Mono<List<Capacidad>> fetchCapacidadesByIds(List<Long> capacidadIds) {
-                String inClause = capacidadIds.stream()
-                                .map(id -> ":id_" + id)
-                                .collect(Collectors.joining(", "));
+    private Mono<List<Capacidad>> fetchCapacidadesByIds(List<Long> capacidadIds) {
+        String inClause = capacidadIds.stream()
+                .map(id -> ":id_" + id)
+                .collect(Collectors.joining(", "));
 
-                String query = "SELECT id, nombre, descripcion FROM capacidad WHERE id IN (" + inClause + ")";
+        String query = "SELECT id, nombre, descripcion FROM capacidad WHERE id IN (" + inClause + ")";
 
-                DatabaseClient.GenericExecuteSpec spec = databaseClient.sql(query);
-                for (Long capacidadId : capacidadIds) {
-                        spec = spec.bind("id_" + capacidadId, capacidadId);
-                }
-
-                return spec.map((row, metadata) -> new Capacidad(
-                                                row.get("id", Long.class),
-                                                row.get(NOMBRE_COLUMN, String.class),
-                                                row.get("descripcion", String.class),
-                                                List.of()))
-                                .all()
-                                .collectList();
+        DatabaseClient.GenericExecuteSpec spec = databaseClient.sql(query);
+        for (Long capacidadId : capacidadIds) {
+            spec = spec.bind("id_" + capacidadId, capacidadId);
         }
 
-    private Mono<CapacidadPageResult> buildPageResult(long totalElements, List<Capacidad> pageCapacidades, 
-                                                       long page, long size) {
+        return spec.map((row, metadata) -> new Capacidad(
+                        row.get(COLUMN_ID, Long.class),
+                        row.get(NOMBRE_COLUMN, String.class),
+                        row.get(COLUMN_DESCRIPCION, String.class),
+                        List.of()))
+                .all()
+                .collectList();
+    }
+
+    private Mono<CapacidadPageResult> buildPageResult(long totalElements, List<Capacidad> pageCapacidades,
+                                                      long page, long size) {
         long totalPages = size == 0 ? 0 : (long) Math.ceil((double) totalElements / size);
 
         if (pageCapacidades.isEmpty()) {
@@ -156,8 +233,8 @@ public class CapacidadReaderAdapter implements CapacidadReaderPort {
         }
 
         return spec.map((row, metadata) -> Map.entry(
-                        row.get("capacidad_id", Long.class),
-                        row.get("tecnologia_id", Long.class)))
+                        row.get(COLUMN_CAPACIDAD_ID, Long.class),
+                        row.get(COLUMN_TECNOLOGIA_ID, Long.class)))
                 .all()
                 .collectList()
                 .map(entries -> entries.stream().collect(Collectors.groupingBy(
@@ -215,13 +292,13 @@ public class CapacidadReaderAdapter implements CapacidadReaderPort {
 
     private String normalizeSortBy(String sortBy) {
         if (SORT_BY_TECHNOLOGY_COUNT.equalsIgnoreCase(sortBy) ||
-            "tecnologias".equalsIgnoreCase(sortBy)) {
+                "tecnologias".equalsIgnoreCase(sortBy)) {
             return SORT_BY_TECHNOLOGY_COUNT;
         }
         return NOMBRE_COLUMN;
     }
 
     private String normalizeSortDirection(String sortDirection) {
-                return DESC_SORT.equalsIgnoreCase(sortDirection) ? DESC_SORT : ASC_SORT;
+        return DESC_SORT.equalsIgnoreCase(sortDirection) ? DESC_SORT : ASC_SORT;
     }
 }

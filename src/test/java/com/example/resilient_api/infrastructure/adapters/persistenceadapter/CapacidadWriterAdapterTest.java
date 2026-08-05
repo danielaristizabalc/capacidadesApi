@@ -32,10 +32,13 @@ class CapacidadWriterAdapterTest {
     private static final String INSERT_CAPACIDAD_SQL = "INSERT INTO capacidad (nombre, descripcion) VALUES (:nombre, :descripcion) RETURNING id";
     private static final String INSERT_RELATION_SQL = "INSERT INTO capacidad_tecnologia (capacidad_id, tecnologia_id) VALUES (:capacidadId, :technologyId)";
     private static final String EXISTS_TECHNOLOGY_SQL = "SELECT tecnologia_id FROM capacidad_tecnologia WHERE tecnologia_id = :technologyId";
+    private static final String DELETE_CAPACIDAD_SQL = "DELETE FROM capacidad WHERE id IN (:id_1, :id_2)";
     private static final String PARAM_NOMBRE = "nombre";
     private static final String PARAM_DESCRIPCION = "descripcion";
     private static final String PARAM_CAPACIDAD_ID = "capacidadId";
     private static final String PARAM_TECHNOLOGY_ID = "technologyId";
+    private static final String PARAM_ID_1 = "id_1";
+    private static final String PARAM_ID_2 = "id_2";
     private static final String COLUMN_ID = "id";
 
     @Mock
@@ -54,6 +57,9 @@ class CapacidadWriterAdapterTest {
     private DatabaseClient.GenericExecuteSpec existsTechnologySpec;
 
     @Mock
+    private DatabaseClient.GenericExecuteSpec deleteCapacidadSpec;
+
+    @Mock
     private RowsFetchSpec<Long> insertIdFetchSpec;
 
     @Mock
@@ -61,6 +67,9 @@ class CapacidadWriterAdapterTest {
 
     @Mock
     private FetchSpec<Map<String, Object>> existsTechnologyFetchSpec;
+
+    @Mock
+    private FetchSpec<Map<String, Object>> deleteFetchSpec;
 
     @Mock
     private Row row;
@@ -169,5 +178,32 @@ class CapacidadWriterAdapterTest {
         verify(existsTechnologyFetchSpec, times(2)).first();
         verify(transactionalOperator, never()).transactional(any(Mono.class));
         verifyNoInteractions(row, rowMetadata);
+    }
+
+    @Test
+    void debeEliminarCapacidadesCuandoExistenTodosLosIdsSolicitados() {
+        // Given
+        List<Long> capacidadIds = List.of(1L, 2L);
+        CapacidadWriterAdapter capacidadWriterAdapter = new CapacidadWriterAdapter(databaseClient, transactionalOperator);
+
+        when(transactionalOperator.transactional(any(Mono.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(databaseClient.sql(DELETE_CAPACIDAD_SQL)).thenReturn(deleteCapacidadSpec);
+        when(deleteCapacidadSpec.bind(PARAM_ID_1, 1L)).thenReturn(deleteCapacidadSpec);
+        when(deleteCapacidadSpec.bind(PARAM_ID_2, 2L)).thenReturn(deleteCapacidadSpec);
+        when(deleteCapacidadSpec.fetch()).thenReturn(deleteFetchSpec);
+        when(deleteFetchSpec.rowsUpdated()).thenReturn(Mono.just(2L));
+
+        // When
+        Mono<Void> resultMono = capacidadWriterAdapter.deleteByIds(capacidadIds);
+
+        // Then
+        StepVerifier.create(resultMono)
+                .verifyComplete();
+
+        verify(databaseClient).sql(DELETE_CAPACIDAD_SQL);
+        verify(deleteCapacidadSpec).bind(PARAM_ID_1, 1L);
+        verify(deleteCapacidadSpec).bind(PARAM_ID_2, 2L);
+        verify(deleteFetchSpec).rowsUpdated();
+        verify(transactionalOperator).transactional(any(Mono.class));
     }
 }

@@ -1,6 +1,7 @@
 package com.example.resilient_api.infrastructure.entrypoints.handler;
 
 import com.example.resilient_api.domain.api.ListCapacidadesByIdsPort;
+import com.example.resilient_api.domain.api.DeleteCapacidadesPort;
 import com.example.resilient_api.domain.api.ListCapacidadesPort;
 import com.example.resilient_api.domain.api.RegisterCapacidadPort;
 import com.example.resilient_api.domain.enums.TechnicalMessage;
@@ -33,6 +34,7 @@ import java.util.List;
 public class CapacidadHandlerImpl {
 
     private final RegisterCapacidadPort registerCapacidadPort;
+        private final DeleteCapacidadesPort deleteCapacidadesPort;
     private final ListCapacidadesPort listCapacidadesPort;
         private final ListCapacidadesByIdsPort listCapacidadesByIdsPort;
     private final CapacidadMapper capacidadMapper;
@@ -45,6 +47,40 @@ public class CapacidadHandlerImpl {
                         .status(HttpStatus.CREATED)
                         .bodyValue(capacidadMapper.capacidadToCapacidadDTO(savedCapacidad)))
                 .doOnError(ex -> log.error("Error on Capacidad", ex))
+                .onErrorResume(BusinessException.class, ex -> buildErrorResponse(
+                        HttpStatus.BAD_REQUEST,
+                        identifier,
+                        TechnicalMessage.INVALID_PARAMETERS,
+                        List.of(ErrorDTO.builder()
+                                .code(ex.getTechnicalMessage().getCode())
+                                .message(ex.getTechnicalMessage().getMessage())
+                                .param(ex.getTechnicalMessage().getParam())
+                                .build())))
+                .onErrorResume(TechnicalException.class, ex -> buildErrorResponse(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        identifier,
+                        TechnicalMessage.INTERNAL_ERROR,
+                        List.of(ErrorDTO.builder()
+                                .code(ex.getTechnicalMessage().getCode())
+                                .message(ex.getTechnicalMessage().getMessage())
+                                .param(ex.getTechnicalMessage().getParam())
+                                .build())))
+                .onErrorResume(ex -> buildErrorResponse(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        identifier,
+                        TechnicalMessage.INTERNAL_ERROR,
+                        List.of(ErrorDTO.builder()
+                                .code(TechnicalMessage.INTERNAL_ERROR.getCode())
+                                .message(TechnicalMessage.INTERNAL_ERROR.getMessage())
+                                .build())));
+    }
+
+    public Mono<ServerResponse> deleteCapacidades(ServerRequest request) {
+        String identifier = request.path();
+        return request.bodyToMono(CapacidadIdsDTO.class)
+                .flatMap(body -> deleteCapacidadesPort.deleteCapacidades(body.getCapacidadIds()))
+                .then(ServerResponse.ok().bodyValue("Registros eliminados exitosamente"))
+                .doOnError(ex -> log.error("Error deleting capacities", ex))
                 .onErrorResume(BusinessException.class, ex -> buildErrorResponse(
                         HttpStatus.BAD_REQUEST,
                         identifier,

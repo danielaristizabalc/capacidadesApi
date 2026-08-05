@@ -58,6 +58,8 @@ class CapacidadReaderAdapterTest {
         private static final String IDS_QUERY = "SELECT id, nombre, descripcion FROM capacidad WHERE id IN (:id_3, :id_1, :id_2)";
         private static final String RELATIONS_QUERY_FOR_PAGE = "SELECT capacidad_id, tecnologia_id FROM capacidad_tecnologia WHERE capacidad_id IN (:id_10, :id_11)";
         private static final String RELATIONS_QUERY_FOR_IDS = "SELECT capacidad_id, tecnologia_id FROM capacidad_tecnologia WHERE capacidad_id IN (:id_1, :id_2, :id_3)";
+        private static final String SHARED_TECHNOLOGIES_QUERY = "SELECT DISTINCT ct.tecnologia_id FROM capacidad_tecnologia ct WHERE ct.capacidad_id IN (:id_1, :id_2) AND EXISTS (    SELECT 1     FROM capacidad_tecnologia ct2     WHERE ct2.tecnologia_id = ct.tecnologia_id     AND ct2.capacidad_id NOT IN (:id_1, :id_2))";
+        private static final String ORPHAN_TECHNOLOGIES_QUERY = "SELECT DISTINCT ct.tecnologia_id FROM capacidad_tecnologia ct WHERE ct.capacidad_id IN (:id_1, :id_2) AND ct.tecnologia_id NOT IN (    SELECT DISTINCT tecnologia_id     FROM capacidad_tecnologia     WHERE capacidad_id NOT IN (:id_1, :id_2))";
 
     private static final String COUNT_SQL = "SELECT COUNT(*) AS total FROM capacidad";
     private static final String PAGE_SQL_BY_NOMBRE_ASC =
@@ -95,6 +97,12 @@ class CapacidadReaderAdapterTest {
 
     @Mock
     private FetchSpec<Map.Entry<Long, Long>> relationsRowsFetchSpec;
+
+        @Mock
+        private FetchSpec<Long> orphanTechnologiesRowsFetchSpec;
+
+                @Mock
+                private FetchSpec<Long> sharedTechnologiesRowsFetchSpec;
 
     @Test
     void debeRetornarBadRequestCuandoLaPaginaEsInvalida() {
@@ -422,4 +430,90 @@ class CapacidadReaderAdapterTest {
         verify(relationsExecuteSpec).bind("id_2", 2L);
         verify(relationsExecuteSpec).bind("id_3", 3L);
     }
+
+        @Test
+        void debeRetornarTecnologiasCompartidasCuandoLasCapacidadesTienenReferenciasExternas() {
+                // Given
+                CapacidadReaderAdapter capacidadReaderAdapter = new CapacidadReaderAdapter(databaseClient);
+                AtomicReference<List<Long>> sharedTechnologyIdsRef = new AtomicReference<>();
+
+                List<Long> capacidadIds = List.of(1L, 2L);
+                when(databaseClient.sql(SHARED_TECHNOLOGIES_QUERY)).thenReturn(idsExecuteSpec);
+                when(idsExecuteSpec.bind("id_1", 1L)).thenReturn(idsExecuteSpec);
+                when(idsExecuteSpec.bind("id_2", 2L)).thenReturn(idsExecuteSpec);
+                when(idsExecuteSpec.map(any(BiFunction.class))).thenAnswer(invocation -> {
+                        @SuppressWarnings("unchecked")
+                        BiFunction<Row, RowMetadata, Long> mapper = invocation.getArgument(0);
+
+                        Row rowOne = mock(Row.class);
+                        RowMetadata metadataOne = mock(RowMetadata.class);
+                        when(rowOne.get(COLUMN_TECNOLOGIA_ID, Long.class)).thenReturn(36L);
+
+                        Row rowTwo = mock(Row.class);
+                        RowMetadata metadataTwo = mock(RowMetadata.class);
+                        when(rowTwo.get(COLUMN_TECNOLOGIA_ID, Long.class)).thenReturn(44L);
+
+                        sharedTechnologyIdsRef.set(List.of(
+                                        mapper.apply(rowOne, metadataOne),
+                                        mapper.apply(rowTwo, metadataTwo)
+                        ));
+                        return sharedTechnologiesRowsFetchSpec;
+                });
+                when(sharedTechnologiesRowsFetchSpec.all()).thenAnswer(invocation -> Flux.fromIterable(sharedTechnologyIdsRef.get()));
+
+                // When
+                Mono<List<Long>> resultMono = capacidadReaderAdapter.findSharedTechnologyIdsByCapacidadIds(capacidadIds);
+
+                // Then
+                StepVerifier.create(resultMono)
+                                .assertNext(result -> assertThat(result).containsExactly(36L, 44L))
+                                .verifyComplete();
+
+                verify(databaseClient).sql(SHARED_TECHNOLOGIES_QUERY);
+                verify(idsExecuteSpec).bind("id_1", 1L);
+                verify(idsExecuteSpec).bind("id_2", 2L);
+        }
+
+        @Test
+        void debeRetornarTecnologiasHuerfanasCuandoLasCapacidadesSeVanAEliminar() {
+                // Given
+                CapacidadReaderAdapter capacidadReaderAdapter = new CapacidadReaderAdapter(databaseClient);
+                AtomicReference<List<Long>> orphanTechnologyIdsRef = new AtomicReference<>();
+
+                List<Long> capacidadIds = List.of(1L, 2L);
+                when(databaseClient.sql(ORPHAN_TECHNOLOGIES_QUERY)).thenReturn(idsExecuteSpec);
+                when(idsExecuteSpec.bind("id_1", 1L)).thenReturn(idsExecuteSpec);
+                when(idsExecuteSpec.bind("id_2", 2L)).thenReturn(idsExecuteSpec);
+                when(idsExecuteSpec.map(any(BiFunction.class))).thenAnswer(invocation -> {
+                        @SuppressWarnings("unchecked")
+                        BiFunction<Row, RowMetadata, Long> mapper = invocation.getArgument(0);
+
+                        Row rowOne = mock(Row.class);
+                        RowMetadata metadataOne = mock(RowMetadata.class);
+                            when(rowOne.get(COLUMN_TECNOLOGIA_ID, Long.class)).thenReturn(10L);
+
+                        Row rowTwo = mock(Row.class);
+                        RowMetadata metadataTwo = mock(RowMetadata.class);
+                            when(rowTwo.get(COLUMN_TECNOLOGIA_ID, Long.class)).thenReturn(12L);
+
+                        orphanTechnologyIdsRef.set(List.of(
+                                        mapper.apply(rowOne, metadataOne),
+                                        mapper.apply(rowTwo, metadataTwo)
+                        ));
+                        return orphanTechnologiesRowsFetchSpec;
+                });
+                when(orphanTechnologiesRowsFetchSpec.all()).thenAnswer(invocation -> Flux.fromIterable(orphanTechnologyIdsRef.get()));
+
+                // When
+                Mono<List<Long>> resultMono = capacidadReaderAdapter.findOrphanTechnologyIdsByCapacidadIds(capacidadIds);
+
+                // Then
+                StepVerifier.create(resultMono)
+                                .assertNext(result -> assertThat(result).containsExactly(10L, 12L))
+                                .verifyComplete();
+
+                verify(databaseClient).sql(ORPHAN_TECHNOLOGIES_QUERY);
+                verify(idsExecuteSpec).bind("id_1", 1L);
+                verify(idsExecuteSpec).bind("id_2", 2L);
+        }
 }

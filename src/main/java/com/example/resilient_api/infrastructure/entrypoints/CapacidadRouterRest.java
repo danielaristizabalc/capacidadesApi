@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
+import static org.springframework.web.reactive.function.server.RequestPredicates.DELETE;
 import static org.springframework.web.reactive.function.server.RequestPredicates.GET;
 import static org.springframework.web.reactive.function.server.RequestPredicates.POST;
 import static org.springframework.web.reactive.function.server.RouterFunctions.route;
@@ -28,10 +29,37 @@ import static org.springframework.web.reactive.function.server.RouterFunctions.r
 @Configuration
 public class CapacidadRouterRest {
 
+    private static final String ABILITY_PATH = "/ability";
+    private static final String ABILITY_BY_IDS_PATH = "/ability/list-by-ids";
+
     @Bean
     @RouterOperations({
         @RouterOperation(
-            path = "/ability",
+            path = ABILITY_PATH,
+            method = RequestMethod.DELETE,
+            beanClass = CapacidadHandlerImpl.class,
+            beanMethod = "deleteCapacidades",
+            operation = @Operation(
+                operationId = "eliminarCapacidades",
+                summary = "Eliminar capacidades y sus tecnologías huérfanas",
+                description = "Elimina capacidades que ya no están asociadas a otros bootcamps y envía las tecnologías huérfanas al servicio de tecnologías.",
+                tags = {"Capacidades"},
+                requestBody = @RequestBody(
+                    required = true,
+                    content = @Content(schema = @Schema(implementation = CapacidadIdsDTO.class))
+                ),
+                responses = {
+                    @ApiResponse(responseCode = "200", description = "Capacidades eliminadas con éxito",
+                        content = @Content(schema = @Schema(implementation = String.class))),
+                    @ApiResponse(responseCode = "400", description = "Parámetros inválidos",
+                        content = @Content(schema = @Schema(implementation = APIResponse.class))),
+                    @ApiResponse(responseCode = "500", description = "Error interno",
+                        content = @Content(schema = @Schema(implementation = APIResponse.class)))
+                }
+            )
+        ),
+        @RouterOperation(
+            path = ABILITY_PATH,
             method = RequestMethod.POST,
             beanClass = CapacidadHandlerImpl.class,
             beanMethod = "createCapacidad",
@@ -55,7 +83,7 @@ public class CapacidadRouterRest {
             )
         ),
         @RouterOperation(
-            path = "/ability",
+            path = ABILITY_PATH,
             method = RequestMethod.GET,
             beanClass = CapacidadHandlerImpl.class,
             beanMethod = "listCapacidades",
@@ -81,7 +109,7 @@ public class CapacidadRouterRest {
             )
         ),
         @RouterOperation(
-            path = "/ability/list-by-ids",
+            path = ABILITY_BY_IDS_PATH,
             method = RequestMethod.POST,
             beanClass = CapacidadHandlerImpl.class,
             beanMethod = "listCapacidadesByIds",
@@ -106,8 +134,9 @@ public class CapacidadRouterRest {
         )
     })
     public RouterFunction<ServerResponse> capacidadRouterFunction(CapacidadHandlerImpl capacidadHandler) {
-        return route(POST("/ability"), capacidadHandler::createCapacidad)
-                .andRoute(GET("/ability"), capacidadHandler::listCapacidades)
-                .andRoute(POST("/ability/list-by-ids"), capacidadHandler::listCapacidadesByIds);
+        return route(POST(ABILITY_PATH), capacidadHandler::createCapacidad)
+            .andRoute(DELETE(ABILITY_PATH), capacidadHandler::deleteCapacidades)
+            .andRoute(GET(ABILITY_PATH), capacidadHandler::listCapacidades)
+            .andRoute(POST(ABILITY_BY_IDS_PATH), capacidadHandler::listCapacidadesByIds);
     }
 }

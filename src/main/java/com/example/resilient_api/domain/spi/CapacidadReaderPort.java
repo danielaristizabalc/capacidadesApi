@@ -30,4 +30,20 @@ public interface CapacidadReaderPort {
      * @return Mono con la lista de capacidades encontradas
      */
     Mono<List<Capacidad>> findByIds(List<Long> capacidadIds);
+
+    /**
+     * Obtiene las tecnologias que quedarían huérfanas luego de eliminar las capacidades indicadas.
+     *
+     * @param capacidadIds identificadores de capacidades que se eliminarán
+     * @return Mono con los ids de tecnologías que no quedan asociadas a otras capacidades
+     */
+    Mono<List<Long>> findOrphanTechnologyIdsByCapacidadIds(List<Long> capacidadIds);
+
+    /**
+     * Obtiene las tecnologías que siguen compartidas con otras capacidades fuera del conjunto a eliminar.
+     *
+     * @param capacidadIds identificadores de capacidades candidatas a eliminar
+     * @return Mono con los ids de tecnologías que no se pueden borrar todavía
+     */
+    Mono<List<Long>> findSharedTechnologyIdsByCapacidadIds(List<Long> capacidadIds);
 }

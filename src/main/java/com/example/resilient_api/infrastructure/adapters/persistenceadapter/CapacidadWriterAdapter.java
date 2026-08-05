@@ -10,6 +10,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+import java.util.Objects;
 
 
 @RequiredArgsConstructor
@@ -51,6 +52,38 @@ public class CapacidadWriterAdapter implements CapacidadWriterPort {
                         log.warn("Al menos una tecnología ya está asignada a una capacidad");
                     }
                 });
+    }
+
+    @Override
+    public Mono<Void> deleteByIds(List<Long> capacidadIds) {
+        List<Long> normalizedIds = capacidadIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (normalizedIds.isEmpty()) {
+            return Mono.empty();
+        }
+
+        String inClause = normalizedIds.stream()
+                .map(id -> ":id_" + id)
+                .reduce((left, right) -> left + ", " + right)
+                .orElse("");
+
+        String query = "DELETE FROM capacidad WHERE id IN (" + inClause + ")";
+
+        DatabaseClient.GenericExecuteSpec spec = databaseClient.sql(query);
+        for (Long capacidadId : normalizedIds) {
+            spec = spec.bind("id_" + capacidadId, capacidadId);
+        }
+
+        return transactionalOperator.transactional(
+                spec.fetch()
+                        .rowsUpdated()
+                        .filter(rowsUpdated -> rowsUpdated == normalizedIds.size())
+                        .switchIfEmpty(Mono.error(new IllegalStateException("No se eliminaron todas las capacidades solicitadas")))
+                        .then()
+        );
     }
 
     private Mono<Boolean> existsTechnologyAssigned(Long technologyId) {

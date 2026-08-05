@@ -26,4 +26,12 @@ public interface CapacidadWriterPort {
      * @return Mono<Boolean> true si al menos una tecnología ya está asignada
      */
     Mono<Boolean> hasAnyTechnologyAssigned(List<Long> technologyIds);
+
+    /**
+     * Elimina capacidades por ids.
+     *
+     * @param capacidadIds ids de capacidades a eliminar
+     * @return Mono vacío cuando la operación finaliza correctamente
+     */
+    Mono<Void> deleteByIds(List<Long> capacidadIds);
 }

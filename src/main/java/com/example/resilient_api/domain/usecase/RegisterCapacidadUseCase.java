@@ -34,7 +34,6 @@ public class RegisterCapacidadUseCase implements RegisterCapacidadPort {
         return Mono.just(capacidad)
                 .flatMap(this::validateTecnologias)
                 .flatMap(this::validateTecnologiasInTechnologyService)
-                .flatMap(this::validateTecnologiesAreAvailable)
                 .flatMap(capacidadWriterPort::save);
     }
 
@@ -67,15 +66,6 @@ public class RegisterCapacidadUseCase implements RegisterCapacidadPort {
                 && validatedIds.containsAll(technologyIds))
             .switchIfEmpty(Mono.error(new BusinessException(TechnicalMessage.CAPACITY_TECHNOLOGIES_NOT_FOUND)))
             .thenReturn(capacidad);
-    }
-
-    private Mono<Capacidad> validateTecnologiesAreAvailable(Capacidad capacidad) {
-        List<Long> technologyIds = capacidad.tecnologias();
-
-        return capacidadWriterPort.hasAnyTechnologyAssigned(technologyIds)
-                .filter(assigned -> !assigned)
-                .switchIfEmpty(Mono.error(new BusinessException(TechnicalMessage.CAPACITY_TECHNOLOGY_ALREADY_ASSIGNED)))
-                .thenReturn(capacidad);
     }
 
     private boolean hasDuplicatedTecnologias(List<Long> tecnologias) {

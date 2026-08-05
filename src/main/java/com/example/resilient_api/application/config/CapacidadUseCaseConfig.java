@@ -1,11 +1,14 @@
 package com.example.resilient_api.application.config;
 
+import com.example.resilient_api.domain.api.DeleteCapacidadesPort;
+import com.example.resilient_api.domain.spi.TechnologyDeletionGateway;
 import com.example.resilient_api.domain.api.ListCapacidadesPort;
 import com.example.resilient_api.domain.api.ListCapacidadesByIdsPort;
 import com.example.resilient_api.domain.api.RegisterCapacidadPort;
 import com.example.resilient_api.domain.spi.CapacidadReaderPort;
 import com.example.resilient_api.domain.spi.CapacidadWriterPort;
 import com.example.resilient_api.domain.spi.TechnologyValidatorGateway;
+import com.example.resilient_api.domain.usecase.DeleteCapacidadesUseCase;
 import com.example.resilient_api.domain.usecase.ListCapacidadesByIdsUseCase;
 import com.example.resilient_api.domain.usecase.ListCapacidadesUseCase;
 import com.example.resilient_api.domain.usecase.RegisterCapacidadUseCase;
@@ -38,5 +41,13 @@ public class CapacidadUseCaseConfig {
             CapacidadReaderPort capacidadReaderPort,
             TechnologyValidatorGateway technologyValidatorGateway) {
         return new ListCapacidadesByIdsUseCase(capacidadReaderPort, technologyValidatorGateway);
+    }
+
+    @Bean
+    public DeleteCapacidadesPort deleteCapacidadesPort(
+            CapacidadReaderPort capacidadReaderPort,
+            CapacidadWriterPort capacidadWriterPort,
+            TechnologyDeletionGateway technologyDeletionGateway) {
+        return new DeleteCapacidadesUseCase(capacidadReaderPort, capacidadWriterPort, technologyDeletionGateway);
     }
 }

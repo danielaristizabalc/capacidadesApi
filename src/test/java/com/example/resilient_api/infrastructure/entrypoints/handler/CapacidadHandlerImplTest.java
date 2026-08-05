@@ -1,5 +1,6 @@
 package com.example.resilient_api.infrastructure.entrypoints.handler;
 
+import com.example.resilient_api.domain.api.DeleteCapacidadesPort;
 import com.example.resilient_api.domain.api.ListCapacidadesByIdsPort;
 import com.example.resilient_api.domain.api.ListCapacidadesPort;
 import com.example.resilient_api.domain.api.RegisterCapacidadPort;
@@ -29,6 +30,7 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.springframework.http.HttpMethod.DELETE;
 import static org.springframework.web.reactive.function.server.RequestPredicates.GET;
 import static org.springframework.web.reactive.function.server.RequestPredicates.POST;
 import static org.springframework.web.reactive.function.server.RouterFunctions.route;
@@ -50,6 +52,9 @@ class CapacidadHandlerImplTest {
 
     @Mock
     private RegisterCapacidadPort registerCapacidadPort;
+
+        @Mock
+        private DeleteCapacidadesPort deleteCapacidadesPort;
 
     @Mock
     private ListCapacidadesPort listCapacidadesPort;
@@ -86,9 +91,30 @@ class CapacidadHandlerImplTest {
                 .build();
 
         RouterFunction<ServerResponse> routerFunction = route(POST(ABILITY_PATH), capacidadHandler::createCapacidad)
+                .andRoute(org.springframework.web.reactive.function.server.RequestPredicates.DELETE(ABILITY_PATH), capacidadHandler::deleteCapacidades)
                 .andRoute(GET(ABILITY_PATH), capacidadHandler::listCapacidades)
                 .andRoute(POST(ABILITY_BY_IDS_PATH), capacidadHandler::listCapacidadesByIds);
         webTestClient = WebTestClient.bindToRouterFunction(routerFunction).build();
+    }
+
+    @Test
+    void debeEliminarCapacidadesCuandoLaPeticionEsValida() {
+        // Given
+        CapacidadIdsDTO deleteCapacidadesDTO = CapacidadIdsDTO.builder()
+                .capacidadIds(List.of(1L, 2L))
+                .build();
+        when(deleteCapacidadesPort.deleteCapacidades(List.of(1L, 2L))).thenReturn(Mono.empty());
+
+        // When / Then
+        webTestClient.method(DELETE)
+                .uri(ABILITY_PATH)
+                .bodyValue(deleteCapacidadesDTO)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .isEqualTo("Registros eliminados exitosamente");
+
+        verify(deleteCapacidadesPort).deleteCapacidades(List.of(1L, 2L));
     }
 
     @Test
